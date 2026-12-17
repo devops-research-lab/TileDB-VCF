@@ -1,141 +1,119 @@
 name: macOS
 on:
-  push:
-    branches:
-      - main
-      - 'release-*'
-    paths:
-      - '.github/workflows/macos.yml'
-      - 'apis/**'
-      - 'libtiledbvcf/**'
-  pull_request:
-    paths:
-      - '.github/workflows/macos.yml'
-      - 'apis/**'
-      - 'libtiledbvcf/**'
-  workflow_dispatch:
+  push: null
+  workflow_dispatch: null
 env:
-  MACOSX_DEPLOYMENT_TARGET: "11"
+  MACOSX_DEPLOYMENT_TARGET: '11'
 jobs:
-  libtiledbvcf:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v6
-      - name: Setup to build htslib from source
-        run: brew install autoconf automake
-      - name: Configure libtiledbvcf
-        run: |
-          cmake -S libtiledbvcf -B $(pwd)/libtiledbvcf/build \
-            -D CMAKE_BUILD_TYPE=Debug \
-            -D CMAKE_INSTALL_PREFIX=$(pwd)/dist \
-            -D OVERRIDE_INSTALL_PREFIX=OFF \
-            -D DOWNLOAD_TILEDB_PREBUILT=ON
-      - name: Build libtiledbvcf
-        run: cmake --build $(pwd)/libtiledbvcf/build -j 2 --config Debug
-      - name: Upload coredump as artifact if build failed
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: coredump
-          path: libtiledbvcf/build/core
-          retention-days: 14
-          if-no-files-found: error
-      - name: Install libtiledbvcf
-        run: cmake --build $(pwd)/libtiledbvcf/build --config Debug --target install-libtiledbvcf
-      - name: Upload libtiledbvcf as artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: libtiledbvcf
-          path: dist/*
-          retention-days: 14
-          if-no-files-found: error
-      - name: Confirm linking
-        run: otool -L dist/lib/libtiledbvcf.dylib
-      - name: libtiledbvcf version
-        run: ./dist/bin/tiledbvcf version
-      - name: Install bcftools
-        run: brew install bcftools
-      - name: Unit tests
-        run: |
-          make -j 2 -C libtiledbvcf/build/libtiledbvcf tiledb_vcf_unit
-          ./libtiledbvcf/build/libtiledbvcf/test/tiledb_vcf_unit
-      - name: CLI tests (require bcftools)
-        run: |
-          # USAGE: run-cli-tests.sh <build-dir> <inputs-dir>
-          libtiledbvcf/test/run-cli-tests.sh libtiledbvcf/build libtiledbvcf/test/inputs
-  python:
-    runs-on: macos-15
-    needs: libtiledbvcf
-    env:
-      DYLD_LIBRARY_PATH: "${{ github.workspace }}/dist/lib"
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0 # fetch everything for python setuptools_scm
-      - name: Download libtiledbvcf artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: libtiledbvcf
-          path: dist
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-      - name: Install libtiledb
-        uses: mamba-org/setup-micromamba@v2
-        with:
-          environment-name: ci
-          create-args: tiledb
-      - name: Build tiledbvcf-py
-        env:
-          LIBTILEDBVCF_PATH: "${{ github.workspace }}/dist"
-          TileDB_DIR: "/Users/runner/micromamba/envs/ci/lib/cmake/TileDB"
-        run: |
-          echo $DYLD_LIBRARY_PATH
-          echo $TileDB_DIR
-          cd apis/python
-          python -m pip install -v .[test]
-      - name: Confirm linking
-        run: otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledbvcf.cpython-*-darwin.so
-  java:
-    runs-on: macos-15
-    needs: libtiledbvcf
-    steps:
-      - uses: actions/checkout@v6
-      - name: Download libtiledbvcf artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: libtiledbvcf
-          path: dist
-      - name: Check format
-        run: cd apis/java && ./gradlew checkFormat
-      - name: Assemble
-        run: cd apis/java && ./gradlew assemble
-      - name: Test
-        run: cd apis/java && ./gradlew test
   python-standalone:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0 # fetch everything for python setuptools_scm
-      - name: Setup to build htslib from source
-        run: brew install autoconf automake
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-      - name: Build tiledbvcf-py
-        run: cd apis/python && python -m pip install -v .[test]
-      - name: Confirm linking
-        run: |
-          otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledbvcf.cpython-*-darwin.so
-          otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledbvcf.dylib
-          otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledb.dylib
-          otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libhts.*.dylib
-      - name: Version
-        run: python -c "import tiledbvcf; print(tiledbvcf.version)"
-      - name: Install bcftools (for tests)
-        run: brew install bcftools
-      - name: Test tiledbvcf-py
-        run: cd apis/python && pytest
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - name: Setup to build htslib from source
+      run: brew install autoconf automake
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.11'
+    - name: Build tiledbvcf-py
+      run: cd apis/python && python -m pip install -v .[test]
+    - name: Confirm linking
+      run: 'otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledbvcf.cpython-*-darwin.so
+
+        otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledbvcf.dylib
+
+        otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledb.dylib
+
+        otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libhts.*.dylib
+
+        '
+    - name: Version
+      run: python -c "import tiledbvcf; print(tiledbvcf.version)"
+    - name: Install bcftools (for tests)
+      run: brew install bcftools
+    - name: Test tiledbvcf-py
+      run: cd apis/python && pytest
+  libtiledbvcf:
+    runs-on: macos-15
+    env:
+      DYLD_LIBRARY_PATH: ${{ github.workspace }}/dist/lib
+    steps:
+    - uses: actions/checkout@v6
+    - name: Setup to build htslib from source
+      run: brew install autoconf automake
+    - name: Configure libtiledbvcf
+      run: "cmake -S libtiledbvcf -B $(pwd)/libtiledbvcf/build \\\n  -D CMAKE_BUILD_TYPE=Debug \\\n  -D\
+        \ CMAKE_INSTALL_PREFIX=$(pwd)/dist \\\n  -D OVERRIDE_INSTALL_PREFIX=OFF \\\n  -D DOWNLOAD_TILEDB_PREBUILT=ON\n"
+    - name: Build libtiledbvcf
+      run: cmake --build $(pwd)/libtiledbvcf/build -j 2 --config Debug
+    - name: Upload coredump as artifact if build failed
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coredump
+        path: libtiledbvcf/build/core
+        retention-days: 14
+        if-no-files-found: error
+    - name: Install libtiledbvcf
+      run: cmake --build $(pwd)/libtiledbvcf/build --config Debug --target install-libtiledbvcf
+    - name: Confirm linking
+      run: otool -L dist/lib/libtiledbvcf.dylib
+    - name: libtiledbvcf version
+      run: ./dist/bin/tiledbvcf version
+    - name: Install bcftools
+      run: brew install bcftools
+    - name: Unit tests
+      run: 'make -j 2 -C libtiledbvcf/build/libtiledbvcf tiledb_vcf_unit
+
+        ./libtiledbvcf/build/libtiledbvcf/test/tiledb_vcf_unit
+
+        '
+    - name: CLI tests (require bcftools)
+      run: '# USAGE: run-cli-tests.sh <build-dir> <inputs-dir>
+
+        libtiledbvcf/test/run-cli-tests.sh libtiledbvcf/build libtiledbvcf/test/inputs
+
+        '
+      id: _bre_libtiledbvcf
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.11'
+    - name: Install libtiledb
+      uses: mamba-org/setup-micromamba@v2
+      with:
+        environment-name: ci
+        create-args: tiledb
+    - name: Build tiledbvcf-py
+      env:
+        LIBTILEDBVCF_PATH: ${{ github.workspace }}/dist
+        TileDB_DIR: /Users/runner/micromamba/envs/ci/lib/cmake/TileDB
+      run: 'echo $DYLD_LIBRARY_PATH
+
+        echo $TileDB_DIR
+
+        cd apis/python
+
+        python -m pip install -v .[test]
+
+        '
+    - name: Confirm linking
+      run: otool -L /Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/tiledbvcf/libtiledbvcf.cpython-*-darwin.so
+    - name: Check format
+      run: cd apis/java && ./gradlew checkFormat
+      if: '!cancelled() && steps._bre_libtiledbvcf.conclusion == ''success'''
+      id: _m_java
+    - name: Assemble
+      run: cd apis/java && ./gradlew assemble
+      if: '!cancelled() && steps._bre_libtiledbvcf.conclusion == ''success'' && steps._m_java.conclusion
+        != ''failure'''
+      id: _m_java_1
+    - name: Test
+      run: cd apis/java && ./gradlew test
+      if: '!cancelled() && steps._bre_libtiledbvcf.conclusion == ''success'' && steps._m_java.conclusion
+        != ''failure'' && steps._m_java_1.conclusion != ''failure'''
